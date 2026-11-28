@@ -7,3 +7,6 @@ venv/
 .pytest_cache/
 results/
 .DS_Store
+
+# downloaded datasets (re-created by scripts/download_data.py)
+data/*.npz

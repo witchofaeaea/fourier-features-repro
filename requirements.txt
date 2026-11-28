@@ -3,3 +3,4 @@ numpy
 pillow>=10.1
 matplotlib
 pytest
+gdown>=5

@@ -16,7 +16,7 @@ def load_image(path: str, size: int = 512) -> np.ndarray:
     w, h = img.size
     s = min(w, h)
     left, top = (w - s) // 2, (h - s) // 2
-    img = img.crop((left, top, left + s, top + s)).resize((size, size), Image.LANCZOS)
+    img = img.crop((left, top, left + s, top + s)).resize((size, size), Image.Resampling.LANCZOS)
     return np.asarray(img, dtype=np.float32) / 255.0
 
 
