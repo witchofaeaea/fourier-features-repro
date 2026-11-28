@@ -73,7 +73,8 @@ def main():
                 path.write_text(json.dumps(r, indent=1))
                 if a.save_recon or seed == a.seeds[0]:
                     Image.fromarray((np.clip(recon, 0, 1) * 255).astype(np.uint8)).save(out_dir / f"{name}.png")
-                print(f"{name}: test PSNR {r['test_psnr']:.2f} dB, train PSNR {r['train_psnr']:.2f} dB ({r['seconds']}s)")
+                print(f"{name}: test PSNR {r['test_psnr']:.2f} dB, full-image PSNR {r['full_psnr']:.2f} dB, "
+                      f"train PSNR {r['train_psnr']:.2f} dB ({r['seconds']}s)")
 
     summarize(out_dir)
 
@@ -86,11 +87,12 @@ def summarize(out_dir: Path):
         groups.setdefault((r["mapping"], r["sigma"]), []).append(r)
     rows = []
     for (mapping, sigma), rs in sorted(groups.items()):
-        te = np.array([r["test_psnr"] for r in rs])
-        tr = np.array([r["train_psnr"] for r in rs])
-        rows.append({"mapping": mapping, "sigma": sigma, "n_seeds": len(rs),
-                     "test_psnr_mean": round(te.mean(), 3), "test_psnr_std": round(te.std(ddof=1) if len(rs) > 1 else 0.0, 3),
-                     "train_psnr_mean": round(tr.mean(), 3), "train_psnr_std": round(tr.std(ddof=1) if len(rs) > 1 else 0.0, 3)})
+        row = {"mapping": mapping, "sigma": sigma, "n_seeds": len(rs)}
+        for key in ("test_psnr", "full_psnr", "train_psnr"):
+            vals = np.array([r[key] for r in rs if key in r])  # older JSONs have no full_psnr
+            row[f"{key}_mean"] = round(vals.mean(), 3) if len(vals) else float("nan")
+            row[f"{key}_std"] = round(vals.std(ddof=1), 3) if len(vals) > 1 else 0.0
+        rows.append(row)
     if not rows:
         return
     with open(out_dir / "summary.csv", "w", newline="") as fh:
@@ -99,7 +101,8 @@ def summarize(out_dir: Path):
         w.writerows(rows)
     print(f"\nsummary -> {out_dir / 'summary.csv'}")
     for r in rows:
-        print(f"  {r['mapping']:<11} sigma={r['sigma']:<6g} test {r['test_psnr_mean']:.2f} ± {r['test_psnr_std']:.2f} dB  (n={r['n_seeds']})")
+        print(f"  {r['mapping']:<11} sigma={r['sigma']:<6g} test {r['test_psnr_mean']:.2f} ± {r['test_psnr_std']:.2f} dB  "
+              f"full {r['full_psnr_mean']:.2f} ± {r['full_psnr_std']:.2f} dB  (n={r['n_seeds']})")
 
 
 if __name__ == "__main__":

@@ -62,15 +62,19 @@ def train_one(splits: dict, mapping: str, sigma: float, lr: float, seed: int,
 
     with torch.no_grad():
         p_tr, p_te = model(x_tr), model(x_te)
-        x_all, _ = splits["full"]
+        x_all, y_all = splits["full"]
+        p_all = model(x_all)
         s = splits["size"]
-        recon = model(x_all).reshape(s, s, 3).cpu().numpy()
+        recon = p_all.reshape(s, s, 3).cpu().numpy()
 
     return {
         "mapping": mapping, "sigma": sigma, "lr": lr, "seed": seed,
         "iterations": iterations, "num_freqs": num_freqs,
         "train_mse": mse(p_tr, y_tr), "test_mse": mse(p_te, y_te),
         "train_psnr": psnr(p_tr, y_tr), "test_psnr": psnr(p_te, y_te),
+        # Full 512x512 image (1/4 of its pixels are training pixels). This is what the
+        # official notebook reports for Table 3; test_psnr is the held-out offset grid only.
+        "full_mse": mse(p_all, y_all), "full_psnr": psnr(p_all, y_all),
         "seconds": round(time.time() - t0, 2),
         "curve": curve,
         "recon": recon,  # (H, W, 3) numpy, not saved to JSON
