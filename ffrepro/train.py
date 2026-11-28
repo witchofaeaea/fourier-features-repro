@@ -20,6 +20,11 @@ PAPER_DEFAULTS = {
         "sigma": {"positional": 5.0, "gaussian": 14.0},
     },
 }
+# Paper Table 3 (Appendix E.1): PSNR mean and std over 16 test images.
+PAPER_TABLE3 = {
+    "natural": {"none": (19.32, 2.48), "basic": (21.71, 2.71), "positional": (24.95, 3.72), "gaussian": (25.57, 4.19)},
+    "text": {"none": (18.40, 2.23), "basic": (20.48, 1.96), "positional": (27.57, 3.07), "gaussian": (30.47, 2.11)},
+}
 ITERATIONS = 2000
 NUM_FREQS = 256
 

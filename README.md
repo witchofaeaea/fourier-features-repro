@@ -27,7 +27,7 @@ Team: _name 1, name 2, name 3_
 
 ```
 ffrepro/          model, mappings, data, metrics, training loop
-scripts/          run_experiments.py, make_text_image.py
+scripts/          download_data.py, run_experiments.py, aggregate.py, make_text_image.py
 notebooks/        reproduce.ipynb (runs top to bottom on Colab / Kaggle)
 data/images/      target images (committed)
 results/          generated, not committed
@@ -47,19 +47,35 @@ python scripts/run_experiments.py --image data/images/text.png --dataset text --
 ## Experiments
 
 ```bash
-# Exp 1: Table 3 (all mappings, 5 seeds)
-python scripts/run_experiments.py --image data/images/natural.png --dataset natural --seeds 0 1 2 3 4
-python scripts/run_experiments.py --image data/images/text.png    --dataset text    --seeds 0 1 2 3 4
+# 0. Data: the paper's own 16 + 16 test images (Google Drive, ~50 MB)
+python scripts/download_data.py
 
-# Exp 2: sigma sweep (Fig. 9 / 10)
-python scripts/run_experiments.py --image data/images/natural.png --dataset natural \
-    --mapping gaussian --sigma 1 2 4 8 10 14 20 32 64 128 --seeds 0 1 2 3 4
+# Exp 1a: Table 3, all 4 mappings on all 16 test images, 1 seed (std over images, like the paper)
+python scripts/run_experiments.py --dataset natural --seeds 0 --image data/images/div2k_test_*.png
+python scripts/run_experiments.py --dataset text    --seeds 0 --image data/images/text_test_*.png
+
+# Exp 1b: seed variance, seeds 1 and 2 on 4 images per dataset (seed 0 comes from Exp 1a)
+python scripts/run_experiments.py --dataset natural --seeds 1 2 --image \
+    data/images/div2k_test_01.png data/images/div2k_test_02.png data/images/div2k_test_03.png data/images/div2k_test_10.png
+python scripts/run_experiments.py --dataset text --seeds 1 2 --image \
+    data/images/text_test_00.png data/images/text_test_03.png data/images/text_test_04.png data/images/text_test_09.png
+
+# Exp 2: sigma sweep for Gaussian RFF (Fig. 9 / 10), 1 image per dataset, 3 seeds
+python scripts/run_experiments.py --dataset natural --image data/images/div2k_test_01.png \
+    --mapping gaussian --sigma 1 2 4 8 10 14 20 32 64 128 --seeds 0 1 2
+python scripts/run_experiments.py --dataset text --image data/images/text_test_00.png \
+    --mapping gaussian --sigma 1 2 4 8 10 14 20 32 64 128 --seeds 0 1 2
+
+# Table next to the paper's numbers -> results/table3.csv
+python scripts/aggregate.py --images-like _test_
 ```
 
-Each run saves a JSON (metrics + PSNR curve); `summary.csv` holds mean ± std over seeds. Existing runs are skipped, so an interrupted session can be resumed.
+Each run saves a JSON (metrics + PSNR curve) in `results/<image>/`; `summary.csv` there holds mean ± std over seeds of `test_psnr` (held-out offset grid), `full_psnr` (full 512×512 image) and `train_psnr`. `aggregate.py` averages the seeds of each image, then reports mean ± std **over images** (comparable with the paper) and the average std **over seeds**. Existing runs are skipped, so an interrupted session can be resumed.
 
 ## Differences from the paper
 
-- The paper reports mean ± std over **16 images**; we report mean ± std over **seeds** (as required by the course) on _N_ images.
-- Positional encoding: the paper text gives frequencies σ^(j/m); the official 2D notebook uses `2^linspace(0, σ, m) − 1` (frequencies 0 … 2^σ − 1). We follow the official code.
+- The paper reports mean ± std over **16 test images** (sigma tuned on 16 other images). We use the same 16 test images (downloaded with `scripts/download_data.py`) and additionally report mean ± std over **seeds** on a subset, as required by the course.
+- Positional encoding: the paper defines it three slightly different ways. Section 6 (Experiments) writes σ^(j/m); Table 2 (referenced by Appendix E.1) uses `2^(σ_p·X)`, X ∈ linspace(0, 1) (frequencies 1 … 2^σ); the official 2D notebook uses `2^linspace(0, σ, m) − 1` (frequencies 0 … 2^σ − 1). We follow the official code.
+- Test metric: Appendix E.1 says the test set is the offset 256×256 grid, but the official notebook computes the Table 3 numbers on the full 512×512 image (a quarter of which are training pixels). We report both: `test_psnr` (offset grid, as the paper text says) and `full_psnr` (full image, as the official code does).
+- Learning rates follow Appendix E.1 (natural: 1e-2 for none/basic, 1e-3 otherwise; text: 1e-3 for all). The official notebook's default is 1e-3 for every method.
 - _(add every other change here)_

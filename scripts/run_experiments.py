@@ -2,13 +2,19 @@
 
 Examples
 --------
-# Experiment 1 (paper Table 3): all mappings, 5 seeds, paper's sigma and lr
-python scripts/run_experiments.py --image data/images/natural.png --dataset natural \
-    --mapping none basic positional gaussian --seeds 0 1 2 3 4
+# Experiment 1 (paper Table 3): all mappings on all 16 natural test images, 1 seed
+python scripts/run_experiments.py --dataset natural --seeds 0 --image data/images/div2k_test_*.png
+
+# Extra seeds on a subset (course requirement: several seeds)
+python scripts/run_experiments.py --dataset natural --seeds 0 1 2 \
+    --image data/images/div2k_test_01.png data/images/div2k_test_02.png
 
 # Experiment 2 (paper Fig. 9/10): sigma sweep for Gaussian RFF
-python scripts/run_experiments.py --image data/images/natural.png --dataset natural \
-    --mapping gaussian --sigma 1 2 4 8 10 14 20 32 64 128 --seeds 0 1 2 3 4
+python scripts/run_experiments.py --dataset natural --image data/images/div2k_test_01.png \
+    --mapping gaussian --sigma 1 2 4 8 10 14 20 32 64 128 --seeds 0 1 2
+
+# Afterwards: one table over all images, next to the paper's numbers
+python scripts/aggregate.py
 
 Each run writes results/<image>/<mapping>_s<sigma>_seed<seed>.json.
 Runs whose JSON already exists are skipped, so a disconnected Colab session can resume.
@@ -29,7 +35,7 @@ from ffrepro import MAPPINGS, PAPER_DEFAULTS, load_image, make_splits, train_one
 
 def parse_args():
     p = argparse.ArgumentParser()
-    p.add_argument("--image", required=True)
+    p.add_argument("--image", nargs="+", required=True, help="one or more image paths")
     p.add_argument("--dataset", choices=["natural", "text"], default="natural",
                    help="picks the paper's default lr and sigma")
     p.add_argument("--mapping", nargs="+", default=list(MAPPINGS), choices=MAPPINGS)
@@ -48,9 +54,14 @@ def main():
     device = "cuda" if torch.cuda.is_available() else "cpu"
     print(f"device: {device}")
 
-    img = load_image(a.image)
+    for image in a.image:
+        run_image(a, image, device)
+
+
+def run_image(a, image: str, device: str):
+    img = load_image(image)
     splits = make_splits(img, device=device)
-    out_dir = Path(a.out) / Path(a.image).stem
+    out_dir = Path(a.out) / Path(image).stem
     out_dir.mkdir(parents=True, exist_ok=True)
     defaults = PAPER_DEFAULTS[a.dataset]
 
@@ -69,7 +80,8 @@ def main():
                     continue
                 r = train_one(splits, mapping, sigma, lr, seed, iterations=a.iterations, device=device)
                 recon = r.pop("recon")
-                r["image"] = Path(a.image).name
+                r["image"] = Path(image).name
+                r["dataset"] = a.dataset
                 path.write_text(json.dumps(r, indent=1))
                 if a.save_recon or seed == a.seeds[0]:
                     Image.fromarray((np.clip(recon, 0, 1) * 255).astype(np.uint8)).save(out_dir / f"{name}.png")
@@ -101,7 +113,8 @@ def summarize(out_dir: Path):
         w.writerows(rows)
     print(f"\nsummary -> {out_dir / 'summary.csv'}")
     for r in rows:
-        print(f"  {r['mapping']:<11} sigma={r['sigma']:<6g} test {r['test_psnr_mean']:.2f} ± {r['test_psnr_std']:.2f} dB  "
+        print(f"  {r['mapping']:<11} sigma={r['sigma']:<6g} "
+              f"test {r['test_psnr_mean']:.2f} ± {r['test_psnr_std']:.2f} dB  "
               f"full {r['full_psnr_mean']:.2f} ± {r['full_psnr_std']:.2f} dB  (n={r['n_seeds']})")
 
 
