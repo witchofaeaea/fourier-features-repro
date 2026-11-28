@@ -80,6 +80,7 @@ def run_image(a, image: str, device: str):
                     continue
                 r = train_one(splits, mapping, sigma, lr, seed, iterations=a.iterations, device=device)
                 recon = r.pop("recon")
+                r.pop("snapshots")
                 r["image"] = Path(image).name
                 r["dataset"] = a.dataset
                 path.write_text(json.dumps(r, indent=1))

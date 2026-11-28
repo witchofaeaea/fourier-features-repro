@@ -53,3 +53,15 @@ def test_positional_matches_official_code():
     assert torch.allclose(x_freqs, expected) and torch.allclose(y_freqs, expected)
     assert x_freqs[0] == 0 and torch.isclose(x_freqs[-1], torch.tensor(63.0))
     assert (b[:128, 1] == 0).all() and (b[128:, 0] == 0).all()  # axis-aligned
+
+
+def test_snapshots_do_not_change_training():
+    """Asking for snapshots (GIF) must give exactly the same run as a normal run."""
+    from ffrepro import train_one
+    img = np.random.default_rng(0).random((64, 64, 3)).astype(np.float32)
+    s = make_splits(img)
+    a = train_one(s, "gaussian", 10.0, 1e-3, seed=0, iterations=20, verbose=False)
+    b = train_one(s, "gaussian", 10.0, 1e-3, seed=0, iterations=20, verbose=False, snapshot_iters=(0, 5, 20))
+    assert a["test_psnr"] == b["test_psnr"] and a["train_psnr"] == b["train_psnr"]
+    assert sorted(b["snapshots"]) == [0, 5, 20] and a["snapshots"] == {}
+    assert np.allclose(b["snapshots"][20], b["recon"])

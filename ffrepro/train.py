@@ -38,8 +38,13 @@ def set_seed(seed: int):
 
 def train_one(splits: dict, mapping: str, sigma: float, lr: float, seed: int,
               iterations: int = ITERATIONS, num_freqs: int = NUM_FREQS,
-              log_every: int = 25, device: str = "cpu", verbose: bool = True) -> dict:
-    """Full-batch training with Adam and L2 loss. Returns metrics, curves and the full reconstruction."""
+              log_every: int = 25, device: str = "cpu", verbose: bool = True,
+              snapshot_iters: tuple = ()) -> dict:
+    """Full-batch training with Adam and L2 loss. Returns metrics, curves and the full reconstruction.
+
+    snapshot_iters: iterations at which to also store the full reconstruction (for the
+    training-progress GIF). Empty by default, so normal runs are unchanged.
+    """
     set_seed(seed)
     gamma = InputMapping(mapping, in_dim=2, num_freqs=num_freqs, sigma=sigma, seed=seed)
     model = FourierFeatureMLP(gamma).to(device)
@@ -48,6 +53,17 @@ def train_one(splits: dict, mapping: str, sigma: float, lr: float, seed: int,
     x_tr, y_tr = splits["train"]
     x_te, y_te = splits["test"]
     curve = {"iter": [], "train_psnr": [], "test_psnr": []}
+
+    s = splits["size"]
+    x_all, y_all = splits["full"]
+    snapshots = {}
+
+    def full_recon():
+        with torch.no_grad():
+            return model(x_all).reshape(s, s, 3).cpu().numpy()
+
+    if 0 in snapshot_iters:
+        snapshots[0] = full_recon()
 
     t0 = time.time()
     for it in range(1, iterations + 1):
@@ -64,12 +80,12 @@ def train_one(splits: dict, mapping: str, sigma: float, lr: float, seed: int,
                 print(f"  [{mapping} seed={seed}] iter {it}/{iterations}  "
                       f"train {curve['train_psnr'][-1]:.2f} dB  test {curve['test_psnr'][-1]:.2f} dB  "
                       f"({time.time() - t0:.0f}s)", flush=True)
+        if it in snapshot_iters:
+            snapshots[it] = full_recon()
 
     with torch.no_grad():
         p_tr, p_te = model(x_tr), model(x_te)
-        x_all, y_all = splits["full"]
         p_all = model(x_all)
-        s = splits["size"]
         recon = p_all.reshape(s, s, 3).cpu().numpy()
 
     return {
@@ -83,4 +99,5 @@ def train_one(splits: dict, mapping: str, sigma: float, lr: float, seed: int,
         "seconds": round(time.time() - t0, 2),
         "curve": curve,
         "recon": recon,  # (H, W, 3) numpy, not saved to JSON
+        "snapshots": snapshots,  # {iteration: (H, W, 3) numpy}, not saved to JSON
     }

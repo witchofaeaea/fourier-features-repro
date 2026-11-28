@@ -27,7 +27,7 @@ Team: _name 1, name 2, name 3_
 
 ```
 ffrepro/          model, mappings, data, metrics, training loop
-scripts/          download_data.py, run_experiments.py, aggregate.py, make_text_image.py
+scripts/          download_data.py, run_experiments.py, aggregate.py, make_figures.py, make_progress.py, make_text_image.py
 notebooks/        reproduce.ipynb (runs top to bottom on Colab / Kaggle)
 data/images/      target images (committed)
 results/          generated, not committed
@@ -68,6 +68,10 @@ python scripts/run_experiments.py --dataset text --image data/images/text_test_0
 
 # Table next to the paper's numbers -> results/table3.csv
 python scripts/aggregate.py --images-like _test_
+
+# Figures for the slides / report -> figures/
+python scripts/make_figures.py --results results
+python scripts/make_progress.py --image data/images/div2k_test_01.png --dataset natural   # training GIF
 ```
 
 Each run saves a JSON (metrics + PSNR curve) in `results/<image>/`; `summary.csv` there holds mean ± std over seeds of `test_psnr` (held-out offset grid), `full_psnr` (full 512×512 image) and `train_psnr`. `aggregate.py` averages the seeds of each image, then reports mean ± std **over images** (comparable with the paper) and the average std **over seeds**. Existing runs are skipped, so an interrupted session can be resumed.
