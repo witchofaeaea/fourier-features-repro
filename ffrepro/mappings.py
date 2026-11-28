@@ -18,8 +18,8 @@ def build_b(kind: str, in_dim: int = 2, num_freqs: int = 256,
 
     none        -> None, gamma(v) = v
     basic       -> identity, gamma(v) = [cos(2*pi*v), sin(2*pi*v)]
-    positional  -> axis-aligned, log-spaced frequencies 2^(sigma * X), X in linspace(0, 1)
-                   (paper Table 2), m = num_freqs // in_dim per input dimension
+    positional  -> axis-aligned, log-spaced frequencies 2^linspace(0, sigma, m) - 1,
+                   m = num_freqs // in_dim per input dimension
     gaussian    -> B_ij ~ N(0, sigma^2), num_freqs rows
     """
     if kind == "none":
@@ -28,8 +28,10 @@ def build_b(kind: str, in_dim: int = 2, num_freqs: int = 256,
         return torch.eye(in_dim)
     if kind == "positional":
         m = num_freqs // in_dim
-        # Paper Table 2: b_j = 2^(sigma_p * X), X in linspace(0, 1) -> frequencies 1 ... 2^sigma_p
-        freqs = 2.0 ** (sigma * torch.linspace(0, 1, m))  # (m,)
+        # Copied from the official 2D image notebook (Experiments/2d_image_regression.ipynb):
+        #   bvals = 2.**np.linspace(0, posenc_scale, embedding_size//2) - 1
+        # -> frequencies 0 ... 2^sigma - 1. The "- 1" is not in the paper text, only in the code.
+        freqs = 2.0 ** torch.linspace(0, sigma, m) - 1  # (m,)
         rows = [freqs[:, None] * torch.eye(in_dim)[d][None, :] for d in range(in_dim)]
         return torch.cat(rows, dim=0)  # (m * in_dim, in_dim)
     if kind == "gaussian":
@@ -46,13 +48,13 @@ class InputMapping(nn.Module):
         super().__init__()
         self.kind = kind
         self.in_dim = in_dim
-        B = build_b(kind, in_dim, num_freqs, sigma, seed)
-        if B is None:
+        b = build_b(kind, in_dim, num_freqs, sigma, seed)  # the paper's matrix B
+        if b is None:
             self.B = None
             self.out_dim = in_dim
         else:
-            self.register_buffer("B", B)
-            self.out_dim = 2 * B.shape[0]
+            self.register_buffer("B", b)
+            self.out_dim = 2 * b.shape[0]
 
     def forward(self, v: torch.Tensor) -> torch.Tensor:
         if self.B is None:

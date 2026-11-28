@@ -12,9 +12,9 @@ The PNGs are written so that the existing pipeline works unchanged
 we can look at the images and choose which ones to use. overview_<name>.png
 shows all exported images with their index.
 
-Python scripts/download_data.py                      # both datasets, test split
-Python scripts/download_data.py --dataset DIV2K      # only natural images
-Python scripts/download_data.py --split train test   # also export grid-search images
+python scripts/download_data.py                      # both datasets, test split
+python scripts/download_data.py --dataset div2k      # only natural images
+python scripts/download_data.py --split train test   # also export grid-search images
 """
 import argparse
 from pathlib import Path

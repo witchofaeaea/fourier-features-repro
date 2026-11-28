@@ -1,6 +1,4 @@
 """Quick sanity checks. Run with: pytest -q"""
-import math
-
 import numpy as np
 import torch
 
@@ -24,7 +22,7 @@ def test_kernel_is_stationary():
     assert torch.allclose(k, k_shifted, atol=1e-3)
 
 
-def test_same_seed_same_B():
+def test_same_seed_same_b():
     a = InputMapping("gaussian", seed=3).B
     b = InputMapping("gaussian", seed=3).B
     assert torch.equal(a, b)
@@ -44,3 +42,14 @@ def test_splits():
     assert s["train"][0].max() < 1 and s["train"][0].min() >= 0
     # train and test grids must not overlap
     assert not torch.isclose(s["train"][0][0], s["test"][0][0]).all()
+
+
+def test_positional_matches_official_code():
+    """Official notebook: bvals = 2.**linspace(0, scale, 128) - 1, one block per axis."""
+    b = InputMapping("positional", num_freqs=256, sigma=6.0).B
+    assert b.shape == (256, 2)
+    x_freqs, y_freqs = b[:128, 0], b[128:, 1]
+    expected = 2.0 ** torch.linspace(0, 6.0, 128) - 1
+    assert torch.allclose(x_freqs, expected) and torch.allclose(y_freqs, expected)
+    assert x_freqs[0] == 0 and torch.isclose(x_freqs[-1], torch.tensor(63.0))
+    assert (b[:128, 1] == 0).all() and (b[128:, 0] == 0).all()  # axis-aligned
