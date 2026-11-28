@@ -239,17 +239,30 @@ def curves(runs, out: Path, images: list):
         if len(rs) < 2:
             continue
         fig, ax = plt.subplots(figsize=(6.4, 3.8))
-        for m in [m for m in MAPPINGS if m in rs]:
+        ms = [m for m in MAPPINGS if m in rs]
+        for m in ms:
             c = rs[m]["curve"]
             ax.plot(c["iter"], c["train_psnr"], "--", color=MAPPING_COLOR[m], lw=1.2, alpha=0.8)
             ax.plot(c["iter"], c["test_psnr"], "-", color=MAPPING_COLOR[m], lw=2, label=LABELS[m])
-            ax.annotate(LABELS[m], (c["iter"][-1], c["test_psnr"][-1]), xytext=(6, 0),
-                        textcoords="offset points", va="center", fontsize=8, color=TEXT)
-        ax.set_title(f"Training curves, {stem}  (solid: test, dashed: train)", loc="left")
+        # End labels, pushed apart so close curves do not overlap.
+        lo, hi = ax.get_ylim()
+        gap = 0.06 * (hi - lo)
+        ends = sorted((rs[m]["curve"]["test_psnr"][-1], m) for m in ms)
+        placed: list[float] = []
+        for y, m in ends:
+            y = max(y, placed[-1] + gap) if placed else y
+            placed.append(y)
+            ax.annotate(LABELS[m], (rs[m]["curve"]["iter"][-1], rs[m]["curve"]["test_psnr"][-1]),
+                        xytext=(rs[m]["curve"]["iter"][-1] * 1.02, y), textcoords="data",
+                        va="center", fontsize=8, color=TEXT, annotation_clip=False)
+        ax.set_title(f"Training curves, {stem}", loc="left")
         ax.set_xlabel("iteration")
         ax.set_ylabel("PSNR (dB)")
-        ax.legend(loc="lower right", fontsize=8)
-        fig.tight_layout()
+        handles, labels = ax.get_legend_handles_labels()
+        handles += [plt.Line2D([], [], color=TEXT2, lw=2), plt.Line2D([], [], color=TEXT2, lw=1.2, ls="--")]
+        labels += ["test (held-out)", "train"]
+        fig.tight_layout(rect=(0, 0, 1, 0.86))
+        fig.legend(handles, labels, loc="upper center", ncol=3, fontsize=8, bbox_to_anchor=(0.5, 1.0))
         fig.savefig(out / f"curves_{stem}.png")
         plt.close(fig)
         print(f"-> {out / f'curves_{stem}.png'}")
