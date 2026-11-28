@@ -69,6 +69,11 @@ python scripts/run_experiments.py --dataset text --image data/images/text_test_0
 # Table next to the paper's numbers -> results/table3.csv
 python scripts/aggregate.py --images-like _test_
 
+# Extra: same runs with the official code's weight init (Glorot normal, as in JAX stax)
+python scripts/run_experiments.py --dataset text --mapping positional gaussian --seeds 0 --init jax \
+    --image data/images/text_test_00.png data/images/text_test_03.png data/images/text_test_04.png data/images/text_test_09.png
+python scripts/aggregate.py --init jax
+
 # Figures for the slides / report -> figures/
 python scripts/make_figures.py --results results
 python scripts/make_progress.py --image data/images/div2k_test_01.png --dataset natural   # training GIF
@@ -82,4 +87,5 @@ Each run saves a JSON (metrics + PSNR curve) in `results/<image>/`; `summary.csv
 - Positional encoding: the paper defines it three slightly different ways. Section 6 (Experiments) writes σ^(j/m); Table 2 (referenced by Appendix E.1) uses `2^(σ_p·X)`, X ∈ linspace(0, 1) (frequencies 1 … 2^σ); the official 2D notebook uses `2^linspace(0, σ, m) − 1` (frequencies 0 … 2^σ − 1). We follow the official code.
 - Test metric: Appendix E.1 says the test set is the offset 256×256 grid, but the official notebook computes the Table 3 numbers on the full 512×512 image (a quarter of which are training pixels). We report both: `test_psnr` (offset grid, as the paper text says) and `full_psnr` (full image, as the official code does).
 - Learning rates follow Appendix E.1 (natural: 1e-2 for none/basic, 1e-3 otherwise; text: 1e-3 for all). The official notebook's default is 1e-3 for every method.
+- Weight initialization: not stated in the paper. The official code uses JAX `stax.Dense` (Glorot normal weights, N(0, 0.01²) biases); our main results use PyTorch's default `nn.Linear` init, whose weights are about half as large for a 512→256 layer. `--init jax` reproduces the official init; runs with it are saved as `*_jaxinit.json` and summarized separately (`aggregate.py --init jax`).
 - _(add every other change here)_

@@ -44,6 +44,8 @@ def parse_args():
     p.add_argument("--lr", type=float, default=None, help="override lr (default: paper value)")
     p.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2, 3, 4])
     p.add_argument("--iterations", type=int, default=2000)
+    p.add_argument("--init", choices=["torch", "jax"], default="torch",
+                   help="weight init: PyTorch default (main results) or the official JAX code's")
     p.add_argument("--out", default="results")
     p.add_argument("--save-recon", action="store_true", help="save reconstruction PNG for every run")
     return p.parse_args()
@@ -73,12 +75,13 @@ def run_image(a, image: str, device: str):
         lr = a.lr or defaults["lr"][mapping]
         for sigma in sigmas:
             for seed in a.seeds:
-                name = f"{mapping}_s{sigma:g}_seed{seed}"
+                name = f"{mapping}_s{sigma:g}_seed{seed}" + ("_jaxinit" if a.init == "jax" else "")
                 path = out_dir / f"{name}.json"
                 if path.exists():
                     print(f"skip {name} (exists)")
                     continue
-                r = train_one(splits, mapping, sigma, lr, seed, iterations=a.iterations, device=device)
+                r = train_one(splits, mapping, sigma, lr, seed, iterations=a.iterations, device=device,
+                              init=a.init)
                 recon = r.pop("recon")
                 r.pop("snapshots")
                 r["image"] = Path(image).name
@@ -97,10 +100,10 @@ def summarize(out_dir: Path):
     groups = {}
     for f in out_dir.glob("*.json"):
         r = json.loads(f.read_text())
-        groups.setdefault((r["mapping"], r["sigma"]), []).append(r)
+        groups.setdefault((r["mapping"], r["sigma"], r.get("init", "torch")), []).append(r)
     rows = []
-    for (mapping, sigma), rs in sorted(groups.items()):
-        row = {"mapping": mapping, "sigma": sigma, "n_seeds": len(rs)}
+    for (mapping, sigma, init), rs in sorted(groups.items(), key=lambda kv: kv[0]):
+        row = {"mapping": mapping, "sigma": sigma, "init": init, "n_seeds": len(rs)}
         for key in ("test_psnr", "full_psnr", "train_psnr"):
             vals = np.array([r[key] for r in rs if key in r])  # older JSONs have no full_psnr
             row[f"{key}_mean"] = round(vals.mean(), 3) if len(vals) else float("nan")
@@ -114,7 +117,7 @@ def summarize(out_dir: Path):
         w.writerows(rows)
     print(f"\nsummary -> {out_dir / 'summary.csv'}")
     for r in rows:
-        print(f"  {r['mapping']:<11} sigma={r['sigma']:<6g} "
+        print(f"  {r['mapping']:<11} sigma={r['sigma']:<6g} init={r['init']:<5} "
               f"test {r['test_psnr_mean']:.2f} ± {r['test_psnr_std']:.2f} dB  "
               f"full {r['full_psnr_mean']:.2f} ± {r['full_psnr_std']:.2f} dB  (n={r['n_seeds']})")
 

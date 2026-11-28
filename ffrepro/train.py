@@ -39,7 +39,7 @@ def set_seed(seed: int):
 def train_one(splits: dict, mapping: str, sigma: float, lr: float, seed: int,
               iterations: int = ITERATIONS, num_freqs: int = NUM_FREQS,
               log_every: int = 25, device: str = "cpu", verbose: bool = True,
-              snapshot_iters: tuple = ()) -> dict:
+              snapshot_iters: tuple = (), init: str = "torch") -> dict:
     """Full-batch training with Adam and L2 loss. Returns metrics, curves and the full reconstruction.
 
     snapshot_iters: iterations at which to also store the full reconstruction (for the
@@ -47,7 +47,7 @@ def train_one(splits: dict, mapping: str, sigma: float, lr: float, seed: int,
     """
     set_seed(seed)
     gamma = InputMapping(mapping, in_dim=2, num_freqs=num_freqs, sigma=sigma, seed=seed)
-    model = FourierFeatureMLP(gamma).to(device)
+    model = FourierFeatureMLP(gamma, init=init).to(device)
     opt = torch.optim.Adam(model.parameters(), lr=lr, betas=(0.9, 0.999), eps=1e-8)
 
     x_tr, y_tr = splits["train"]
@@ -89,7 +89,7 @@ def train_one(splits: dict, mapping: str, sigma: float, lr: float, seed: int,
         recon = p_all.reshape(s, s, 3).cpu().numpy()
 
     return {
-        "mapping": mapping, "sigma": sigma, "lr": lr, "seed": seed,
+        "mapping": mapping, "sigma": sigma, "lr": lr, "seed": seed, "init": init,
         "iterations": iterations, "num_freqs": num_freqs,
         "train_mse": mse(p_tr, y_tr), "test_mse": mse(p_te, y_te),
         "train_psnr": psnr(p_tr, y_tr), "test_psnr": psnr(p_te, y_te),

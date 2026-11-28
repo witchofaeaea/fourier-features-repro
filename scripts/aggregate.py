@@ -11,6 +11,7 @@ This script reads all of them and, for every (dataset, mapping, sigma):
 
 python scripts/aggregate.py                       # all results
 python scripts/aggregate.py --images-like _test_  # only the 16 Table 3 test images
+python scripts/aggregate.py --init jax            # only runs with the JAX-style init
 Output: results/table3.csv
 """
 import argparse
@@ -39,13 +40,15 @@ def std(x) -> float:
     return float(np.std(x, ddof=1)) if len(x) > 1 else 0.0
 
 
-def load_runs(results_dir: Path, images_like: str):
-    """{(dataset, mapping, sigma): {image: [run, run, ...]}}"""
+def load_runs(results_dir: Path, images_like: str, init: str = "torch"):
+    """{(dataset, mapping, sigma): {image: [run, run, ...]}}, only runs with the given weight init."""
     groups = defaultdict(lambda: defaultdict(list))
     for f in sorted(results_dir.glob("*/*.json")):
         r = json.loads(f.read_text())
         image = r.get("image", f.parent.name)
         if images_like and images_like not in image:
+            continue
+        if r.get("init", "torch") != init:  # runs made before --init existed used the PyTorch default
             continue
         groups[(guess_dataset(r), r["mapping"], r["sigma"])][image].append(r)
     return groups
@@ -78,14 +81,16 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--results", default="results")
     p.add_argument("--images-like", default="", help="only use images whose name contains this text")
-    p.add_argument("--out", default=None, help="CSV path (default: <results>/table3.csv)")
+    p.add_argument("--init", choices=["torch", "jax"], default="torch", help="which weight init to summarize")
+    p.add_argument("--out", default=None, help="CSV path (default: <results>/table3.csv, table3_jaxinit.csv)")
     a = p.parse_args()
 
-    rows = summarize(load_runs(Path(a.results), a.images_like))
+    rows = summarize(load_runs(Path(a.results), a.images_like, a.init))
     if not rows:
         print(f"no results found in {a.results}/")
         return
-    out = Path(a.out or Path(a.results) / "table3.csv")
+    default_name = "table3.csv" if a.init == "torch" else "table3_jaxinit.csv"
+    out = Path(a.out or Path(a.results) / default_name)
     with open(out, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
         w.writeheader()

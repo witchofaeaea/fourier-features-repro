@@ -1,4 +1,6 @@
 """Quick sanity checks. Run with: pytest -q"""
+import math
+
 import numpy as np
 import torch
 
@@ -65,3 +67,17 @@ def test_snapshots_do_not_change_training():
     assert a["test_psnr"] == b["test_psnr"] and a["train_psnr"] == b["train_psnr"]
     assert sorted(b["snapshots"]) == [0, 5, 20] and a["snapshots"] == {}
     assert np.allclose(b["snapshots"][20], b["recon"])
+
+
+def test_jax_init_matches_glorot_normal():
+    """--init jax: weights std sqrt(2/(fan_in+fan_out)), truncated at 2 std; biases std 0.01."""
+    torch.manual_seed(0)
+    m = FourierFeatureMLP(InputMapping("gaussian", num_freqs=256), init="jax")
+    first = m.net[0]  # 512 -> 256
+    target = math.sqrt(2.0 / (512 + 256))
+    assert abs(first.weight.std().item() / target - 1) < 0.02
+    assert first.weight.abs().max().item() <= 2 * target / 0.8796 + 1e-6
+    assert abs(first.bias.std().item() / 0.01 - 1) < 0.15
+    # PyTorch's default is much smaller for this layer: std 1/sqrt(3 * fan_in)
+    torch_default = FourierFeatureMLP(InputMapping("gaussian", num_freqs=256)).net[0].weight.std().item()
+    assert torch_default < 0.6 * target

@@ -59,10 +59,25 @@ def load_json_runs(results: Path):
     runs = []
     for f in results.glob("*/*.json"):
         r = json.loads(f.read_text())
+        if r.get("init", "torch") != "torch":  # figures show the main (PyTorch init) results
+            continue
         r.setdefault("image", f.parent.name + ".png")
         r.setdefault("dataset", "text" if r["image"].startswith("text") else "natural")
         runs.append(r)
     return runs
+
+
+def label_line_ends(ax, ends, x_frac: float = 1.02, log_x: bool = False):
+    """Text labels at the right end of lines, pushed apart vertically so they never overlap.
+    ends: list of (x_last, y_last, label)."""
+    lo, hi = ax.get_ylim()
+    gap = 0.06 * (hi - lo)
+    placed: list[float] = []
+    for x, y, label in sorted(ends, key=lambda e: e[1]):
+        y_text = max(y, placed[-1] + gap) if placed else y
+        placed.append(y_text)
+        ax.annotate(label, (x, y), xytext=(x * (x_frac ** (6 if log_x else 1)), y_text), textcoords="data",
+                    va="center", fontsize=8, color=TEXT, annotation_clip=False)
 
 
 def crop(img: np.ndarray, size: int) -> np.ndarray:
@@ -171,14 +186,15 @@ def sigma_sweep(runs, out: Path):
     for ax, (d, image) in zip(axes[0], found):
         rs = [r for r in runs if r["mapping"] == "gaussian" and r["image"] == image]
         sig: list[float] = sorted({float(r["sigma"]) for r in rs})
+        ends: list[tuple] = []
         for key, label, color, ls in metrics:
             vals = [[r[key] for r in rs if r["sigma"] == s and key in r] for s in sig]
             mean = np.array([np.mean(v) for v in vals])
             sd = np.array([np.std(v, ddof=1) if len(v) > 1 else 0.0 for v in vals])
             ax.fill_between(sig, mean - sd, mean + sd, color=color, alpha=0.18, linewidth=0)
             ax.plot(sig, mean, ls, color=color, lw=2, marker="o", ms=4, label=label)
-            ax.annotate(label.split(" (")[0], (sig[-1], mean[-1]), xytext=(6, 0), textcoords="offset points",
-                        va="center", fontsize=8, color=TEXT)
+            ends.append((sig[-1], float(mean[-1]), label.split(" (")[0]))
+        label_line_ends(ax, ends, log_x=True)
         best = sig[int(np.argmax([np.mean([r["test_psnr"] for r in rs if r["sigma"] == s]) for s in sig]))]
         ps = PAPER_DEFAULTS[d]["sigma"]["gaussian"]
         ax.axvline(ps, color="#999999", lw=1, ls="--")
@@ -244,17 +260,7 @@ def curves(runs, out: Path, images: list):
             c = rs[m]["curve"]
             ax.plot(c["iter"], c["train_psnr"], "--", color=MAPPING_COLOR[m], lw=1.2, alpha=0.8)
             ax.plot(c["iter"], c["test_psnr"], "-", color=MAPPING_COLOR[m], lw=2, label=LABELS[m])
-        # End labels, pushed apart so close curves do not overlap.
-        lo, hi = ax.get_ylim()
-        gap = 0.06 * (hi - lo)
-        ends = sorted((rs[m]["curve"]["test_psnr"][-1], m) for m in ms)
-        placed: list[float] = []
-        for y, m in ends:
-            y = max(y, placed[-1] + gap) if placed else y
-            placed.append(y)
-            ax.annotate(LABELS[m], (rs[m]["curve"]["iter"][-1], rs[m]["curve"]["test_psnr"][-1]),
-                        xytext=(rs[m]["curve"]["iter"][-1] * 1.02, y), textcoords="data",
-                        va="center", fontsize=8, color=TEXT, annotation_clip=False)
+        label_line_ends(ax, [(rs[m]["curve"]["iter"][-1], rs[m]["curve"]["test_psnr"][-1], LABELS[m]) for m in ms])
         ax.set_title(f"Training curves, {stem}", loc="left")
         ax.set_xlabel("iteration")
         ax.set_ylabel("PSNR (dB)")
