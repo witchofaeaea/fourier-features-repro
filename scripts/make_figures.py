@@ -93,6 +93,15 @@ def psnr(a, b) -> float:
     return float(-10 * np.log10(np.mean((a - b) ** 2)))
 
 
+def labeled_bars(ax, pos, vals, errs, width, color, label, fontsize=8):
+    """Bars with std error bars and the value written inside each bar (readable without color)."""
+    ax.bar(pos, vals, width, color=color, label=label, edgecolor="white", linewidth=1)
+    ax.errorbar(pos, vals, yerr=errs, fmt="none", ecolor="#555555", elinewidth=0.8, capsize=2)
+    for px, v in zip(pos, vals):
+        ax.text(px, 1.0, f"{v:.1f}", ha="center", va="bottom", fontsize=fontsize, color="white",
+                fontweight="bold", rotation=90)
+
+
 # 1. Our numbers next to the paper's Table 3 ---------------------------------------------------
 def table3_bars(results: Path, out: Path):
     rows = [r for r in summarize(load_runs(results, "_test_")) if not np.isnan(r["paper_mean"])]
@@ -112,12 +121,7 @@ def table3_bars(results: Path, out: Path):
         for k, (key, label, color) in enumerate(series):
             mean = [by_m[m]["paper_mean" if key == "paper" else f"{key}_mean"] for m in ms]
             err = [by_m[m]["paper_std" if key == "paper" else f"{key}_std_images"] for m in ms]
-            pos = x + (k - 1) * (w + 0.02)
-            ax.bar(pos, mean, w, color=color, label=label, edgecolor="white", linewidth=1)
-            ax.errorbar(pos, mean, yerr=err, fmt="none", ecolor="#555555", elinewidth=0.8, capsize=2)
-            for px, v in zip(pos, mean):  # direct labels: values readable without relying on color
-                ax.text(px, 1.0, f"{v:.1f}", ha="center", va="bottom", fontsize=7, color="white",
-                        fontweight="bold", rotation=90)
+            labeled_bars(ax, x + (k - 1) * (w + 0.02), mean, err, w, color, label, fontsize=7)
         n = by_m[ms[0]]["n_images"]
         ax.set_title(f"{d.capitalize()} images (n = {n})", loc="left")
         ax.set_xticks(x, [LABELS[m] for m in ms])
@@ -128,6 +132,50 @@ def table3_bars(results: Path, out: Path):
     fig.savefig(out / "table3_bars.png")
     plt.close(fig)
     print(f"-> {out / 'table3_bars.png'}")
+
+
+# 1b. PyTorch init vs. the official code's (JAX/Glorot) init -----------------------------------
+def init_bars_from_rows(torch_rows: list, jax_rows: list, out: Path):
+    """Positional and Gaussian, both inits next to the paper. rows: aggregate.summarize() output."""
+    ms = ["positional", "gaussian"]
+
+    def by_key(rows: list) -> dict:  # (dataset, mapping) -> row, only rows at the paper's sigma
+        return {(row["dataset"], row["mapping"]): row for row in rows if not np.isnan(row["paper_mean"])}
+
+    tr, jx = by_key(torch_rows), by_key(jax_rows)
+    datasets = [d for d in ("natural", "text") if all((d, mp) in tr and (d, mp) in jx for mp in ms)]
+    if not datasets:
+        print("skip init_bars: need test-image results with both --init torch and --init jax")
+        return
+    series = [("PyTorch default init", SERIES[0], tr, "test_psnr_mean", "test_psnr_std_images"),
+              ("JAX (Glorot) init, as in official code", SERIES[1], jx, "test_psnr_mean", "test_psnr_std_images"),
+              ("Paper (Table 3)", SERIES[2], jx, "paper_mean", "paper_std")]
+    fig, axes = plt.subplots(1, len(datasets), figsize=(4.6 * len(datasets), 3.8), sharey=True, squeeze=False)
+    for ax, d in zip(axes[0], datasets):
+        x = np.arange(len(ms))
+        w = 0.26
+        for k, (label, color, table, mean_key, std_key) in enumerate(series):
+            vals = [table[(d, mp)][mean_key] for mp in ms]
+            errs = [table[(d, mp)][std_key] for mp in ms]
+            labeled_bars(ax, x + (k - 1) * (w + 0.02), vals, errs, w, color, label)
+        ax.set_title(f"{d.capitalize()} images (n = {jx[(d, 'gaussian')]['n_images']})", loc="left")
+        ax.set_xticks(x, [LABELS[mp] for mp in ms])
+        ax.tick_params(axis="x", length=0)
+        ax.set_ylabel("Test PSNR (dB), held-out pixels")
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    fig.tight_layout(rect=(0, 0.02, 1, 0.88))
+    fig.legend(handles, labels, loc="upper center", ncol=3, fontsize=8, bbox_to_anchor=(0.5, 1.0))
+    fig.text(0.0, -0.02, "Error bars: std over images. Seed 0. Only the weight initialization differs.",
+             color=TEXT2, fontsize=8)
+    fig.savefig(out / "init_bars.png")
+    plt.close(fig)
+    print(f"-> {out / 'init_bars.png'}")
+
+
+def init_bars(results: Path, out: Path):
+    torch_rows = summarize(load_runs(results, "_test_", "torch"))
+    jax_rows = summarize(load_runs(results, "_test_", "jax"))
+    init_bars_from_rows(torch_rows, jax_rows, out)
 
 
 # 2. Reconstruction grid -----------------------------------------------------------------------
@@ -291,6 +339,7 @@ def main():
         print(f"no results in {results}/")
         return
     table3_bars(results, out)
+    init_bars(results, out)
     recon_grid(results, images_dir, out, "natural", a.natural, a.crop)
     recon_grid(results, images_dir, out, "text", a.text, a.crop)
     sigma_sweep(runs, out)
